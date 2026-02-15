@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Platform - Full Version</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap');
+        body { font-family: 'Kanit', sans-serif; background-color: #000; color: white; overflow-x: hidden; }
+        
+        /* สไตล์วิดีโอแบบ TikTok Mobile */
+        .video-container {
+            height: 100vh;
+            scroll-snap-type: y mandatory;
+            overflow-y: scroll;
+            scrollbar-width: none;
+        }
+        .video-card {
+            height: 100vh;
+            scroll-snap-align: start;
+            position: relative;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .video-container::-webkit-scrollbar { display: none; }
+
+        /* สไตล์ Grid สำหรับ PC */
+        .pc-grid {
+            display: grid;
+            gap: 15px;
+            padding: 20px;
+        }
+        @media (min-width: 1024px) {
+            .pc-grid { grid-template-columns: repeat(5, 1fr); }
+            .mobile-hide { display: block; }
+        }
+        @media (max-width: 1023px) {
+            .pc-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        /* UI Animations */
+        .fade-in { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Navigation Bar */
+        .nav-bottom {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            background: rgba(0,0,0,0.9);
+            border-top: 0.5px solid #333;
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            z-index: 100;
+        }
+
+        /* Overlay */
+        .video-overlay {
+            position: absolute;
+            bottom: 80px;
+            left: 15px;
+            right: 70px;
+            z-index: 10;
+        }
+        .side-bar {
+            position: absolute;
+            right: 10px;
+            bottom: 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            align-items: center;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="page-login" class="flex flex-col items-center justify-center h-screen bg-black">
+        <div class="text-center">
+            <h1 class="text-5xl font-bold mb-4 bg-gradient-to-r from-red-500 to-purple-600 bg-clip-text text-transparent">MY VIDEO</h1>
+            <p class="text-gray-400 mb-8">เข้าสู่ระบบเพื่อรับชมและแชร์วิดีโอ</p>
+            <button onclick="loginWithGoogle()" class="bg-white text-black px-10 py-3 rounded-full font-bold flex items-center gap-3 transition hover:bg-gray-200">
+                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/pwa_logo_192.png" width="20">
+                Sign in with Google
+            </button>
+        </div>
+    </div>
+
+    <div id="page-home" class="hidden fade-in">
+        <div class="fixed top-0 w-full flex justify-between items-center px-6 py-4 z-50 bg-gradient-to-b from-black/70 to-transparent">
+            <div class="w-10"></div>
+            <div class="flex gap-6 text-lg font-semibold">
+                <button id="tab-popular" onclick="setTab('popular')" class="border-b-2 border-white pb-1">ยอดนิยม</button>
+                <button id="tab-friends" onclick="setTab('friends')" class="text-gray-400 pb-1">เพื่อน</button>
+                <button id="tab-following" onclick="setTab('following')" class="text-gray-400 pb-1">กำลังติดตาม</button>
+            </div>
+            <button onclick="openSearch()" class="text-2xl"><i class="fas fa-search"></i></button>
+        </div>
+
+        <div id="feed-list" class="video-container">
+            </div>
+    </div>
+
+    <div id="page-search" class="hidden fade-in min-h-screen pt-16">
+        <div class="fixed top-0 w-full bg-black p-4 flex items-center gap-3 z-50">
+            <button onclick="showPage('page-home')"><i class="fas fa-arrow-left text-xl"></i></button>
+            <input type="text" id="input-search" onkeyup="handleSearch(event)" placeholder="ค้นหาคลิปหรือช่อง..." class="flex-1 bg-gray-800 rounded-full px-4 py-2 outline-none border border-transparent focus:border-red-500">
+            <button onclick="runSearch()" class="text-red-500 font-bold">ค้นหา</button>
+        </div>
+        
+        <div id="search-current-query" class="px-4 py-2 text-gray-400 text-sm"></div>
+
+        <div class="flex gap-4 px-4 border-b border-gray-800">
+            <button class="pb-2 border-b-2 border-red-500">คลิป</button>
+            <button class="pb-2 text-gray-500">ช่องผู้ใช้</button>
+        </div>
+
+        <div id="search-results" class="pc-grid">
+            </div>
+
+        <div id="user-results" class="p-4 flex flex-col gap-4 border-t border-gray-800 mt-4">
+            </div>
+    </div>
+
+    <div id="page-upload" class="hidden fade-in h-screen flex flex-col p-6 items-center">
+        <div class="flex justify-between w-full items-center mb-6">
+            <button onclick="showPage('page-home')" class="text-xl"><i class="fas fa-times"></i></button>
+            <h2 class="text-xl font-bold">โพสต์</h2>
+            <div></div>
+        </div>
+
+        <div id="upload-step-1" class="flex flex-col items-center justify-center flex-1">
+            <input type="file" id="file-picker" accept="video/*" class="hidden" onchange="handleFileSelect(event)">
+            <button onclick="document.getElementById('file-picker').click()" class="w-40 h-40 bg-red-600 rounded-full flex items-center justify-center shadow-lg shadow-red-500/50">
+                <i class="fas fa-camera text-5xl"></i>
+            </button>
+            <p class="mt-6 text-xl">อัดวิดีโอ หรือ เลือกจากเครื่อง</p>
+        </div>
+
+        <div id="upload-step-2" class="hidden w-full flex-1">
+            <video id="upload-preview" class="w-full max-h-[400px] rounded-xl object-cover" controls></video>
+            <div class="mt-4 flex flex-col gap-4">
+                <input type="text" id="video-title" placeholder="ชื่อคลิป..." class="bg-gray-900 p-3 rounded-lg w-full outline-none">
+                <textarea id="video-desc" placeholder="อธิบายวิดีโอของคุณ..." class="bg-gray-900 p-3 rounded-lg w-full h-24 outline-none"></textarea>
+                <div class="flex gap-2">
+                    <select id="video-privacy" class="bg-gray-800 p-2 rounded flex-1">
+                        <option value="public">สาธารณะ</option>
+                        <option value="friends">เพื่อน</option>
+                        <option value="private">ส่วนตัว</option>
+                    </select>
+                </div>
+                <button onclick="uploadVideo()" class="bg-red-600 w-full py-4 rounded-xl font-bold text-lg mt-4">อัปโหลด</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="page-profile" class="hidden fade-in min-h-screen pb-20">
+        <div class="flex flex-col items-center pt-12">
+            <div class="relative group">
+                <img id="my-profile-pic" src="" class="w-24 h-24 rounded-full border-4 border-gray-800">
+                <button onclick="editProfile()" class="absolute bottom-0 right-0 bg-blue-500 p-2 rounded-full text-xs"><i class="fas fa-edit"></i></button>
+            </div>
+            <h2 id="my-profile-name" class="text-2xl font-bold mt-4">Username</h2>
+            <div class="flex gap-8 mt-6">
+                <div class="text-center"><b id="count-following">0</b><p class="text-gray-400 text-sm">กำลังติดตาม</p></div>
+                <div class="text-center" onclick="showFollowers()"><b id="count-followers" class="cursor-pointer">0</b><p class="text-gray-400 text-sm">ผู้ติดตาม</p></div>
+                <div class="text-center"><b id="count-likes">0</b><p class="text-gray-400 text-sm">ถูกใจ</p></div>
+            </div>
+            
+            <div class="flex gap-2 mt-6 w-full px-10">
+                <button onclick="editProfile()" class="bg-gray-800 flex-1 py-2 rounded font-semibold">แก้ไขช่อง</button>
+                <button onclick="openSettings()" class="bg-gray-800 px-4 py-2 rounded"><i class="fas fa-cog"></i></button>
+            </div>
+
+            <div class="flex w-full mt-10 border-b border-gray-800">
+                <button class="flex-1 pb-2 border-b-2 border-white">คลิป</button>
+                <button class="flex-1 pb-2 text-gray-500 text-sm">รีโพสต์</button>
+            </div>
+            <div id="my-videos-grid" class="grid grid-cols-3 w-full gap-1">
+                </div>
+        </div>
+    </div>
+
+    <nav id="navbar" class="nav-bottom hidden">
+        <button onclick="showPage('page-home')" class="flex flex-col items-center"><i class="fas fa-home text-xl"></i><span class="text-[10px]">หน้าหลัก</span></button>
+        <button onclick="showPage('page-upload')" class="flex flex-col items-center"><i class="fas fa-plus-square text-3xl text-white"></i></button>
+        <button onclick="showPage('page-profile')" class="flex flex-col items-center"><i class="fas fa-user text-xl"></i><span class="text-[10px]">โปรไฟล์</span></button>
+    </nav>
+
+    <div id="upload-status" class="fixed bottom-20 left-4 right-4 bg-blue-600 p-3 rounded-lg hidden z-[1000] flex justify-between items-center shadow-2xl">
+        <span id="upload-status-text">กำลังอัปโหลด... 0%</span>
+        <div class="w-24 bg-blue-800 h-2 rounded-full overflow-hidden">
+            <div id="upload-status-bar" class="bg-white h-full" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, getDocs, orderBy, serverTimestamp, doc, updateDoc, arrayUnion, arrayRemove, setDoc, getDoc, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+        // --- ตั้งค่า FIREBASE ของคุณตรงนี้ ---
+        const firebaseConfig = {
+  apiKey: "AIzaSyDonALiK8kAWiRzrExvvACt0QUFnmxQpDc",
+  authDomain: "farblack.firebaseapp.com",
+  projectId: "farblack",
+  storageBucket: "farblack.firebasestorage.app",
+  messagingSenderId: "154746159135",
+  appId: "1:154746159135:web:73b7ad8d4836bfc548952a",
+  measurementId: "G-PH8MG0H337"
+};
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const storage = getStorage(app);
+        const provider = new GoogleAuthProvider();
+
+        let user = null;
+        let currentTab = 'popular';
+
+        // 1. AUTH CHECK
+        onAuthStateChanged(auth, async (u) => {
+            if (u) {
+                user = u;
+                await syncUserToFirestore(u);
+                showPage('page-home');
+                document.getElementById('navbar').classList.remove('hidden');
+                document.getElementById('my-profile-pic').src = u.photoURL;
+                document.getElementById('my-profile-name').innerText = u.displayName;
+                loadFeed();
+            } else {
+                showPage('page-login');
+                document.getElementById('navbar').classList.add('hidden');
+            }
+        });
+
+        async function syncUserToFirestore(u) {
+            const userRef = doc(db, "users", u.uid);
+            await setDoc(userRef, {
+                uid: u.uid,
+                name: u.displayName,
+                photo: u.photoURL,
+                followers: [],
+                following: []
+            }, { merge: true });
+        }
+
+        window.loginWithGoogle = () => signInWithPopup(auth, provider);
+
+        // 2. NAVIGATION
+        window.showPage = (id) => {
+            ['page-login', 'page-home', 'page-search', 'page-upload', 'page-profile'].forEach(p => {
+                document.getElementById(p).classList.add('hidden');
+            });
+            document.getElementById(id).classList.remove('hidden');
+        };
+
+        // 3. FEED LOGIC
+        window.loadFeed = async () => {
+            const container = document.getElementById('feed-list');
+            container.innerHTML = '<div class="p-10 text-center">กำลังโหลดคลิป...</div>';
+            
+            const q = query(collection(db, "videos"), orderBy("createdAt", "desc"), limit(20));
+            const snap = await getDocs(q);
+            container.innerHTML = '';
+            
+            snap.forEach(docSnap => {
+                const data = docSnap.data();
+                const id = docSnap.id;
+                const timeStr = formatRelativeTime(data.createdAt?.toDate());
+
+                const card = document.createElement('div');
+                card.className = 'video-card';
+                card.innerHTML = `
+                    <video loop class="w-full h-full object-cover" onclick="this.paused ? this.play() : this.pause()">
+                        <source src="${data.videoUrl}" type="video/mp4">
+                    </video>
+                    
+                    <div class="side-bar">
+                        <div class="relative mb-2">
+                            <img src="${data.userPhoto}" class="w-12 h-12 rounded-full border-2 border-white cursor-pointer" onclick="viewUser('${data.userId}')">
+                            <button onclick="followUser('${data.userId}')" class="absolute -bottom-2 left-3 bg-red-500 rounded-full w-6 h-6 flex items-center justify-center text-[10px]">+</button>
+                        </div>
+                        <div class="text-center cursor-pointer" onclick="likeVideo('${id}')">
+                            <i class="fas fa-heart text-3xl text-white"></i>
+                            <p class="text-xs">${data.likes?.length || 0}</p>
+                        </div>
+                        <div class="text-center cursor-pointer" onclick="openComments('${id}')">
+                            <i class="fas fa-comment-dots text-3xl"></i>
+                            <p class="text-xs">0</p>
+                        </div>
+                        <i class="fas fa-bookmark text-3xl"></i>
+                        <i class="fas fa-share text-3xl"></i>
+                    </div>
+
+                    <div class="video-overlay">
+                        <h3 class="font-bold text-lg">@${data.userName}</h3>
+                        <p class="text-sm">${data.title}</p>
+                        <p class="text-xs text-gray-400 mt-1">${timeStr} • ${data.description}</p>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        };
+
+        function formatRelativeTime(date) {
+            if (!date) return "เมื่อครู่";
+            const now = new Date();
+            const diff = Math.floor((now - date) / 1000);
+            if (diff < 60) return diff + " วินาที";
+            if (diff < 3600) return Math.floor(diff/60) + " นาที";
+            if (diff < 86400) return Math.floor(diff/3600) + " ชั่วโมง";
+            if (diff < 2592000) return Math.floor(diff/86400) + " วัน";
+            if (diff < 31536000) return Math.floor(diff/2592000) + " เดือน";
+            return date.toLocaleDateString('th-TH');
+        }
+
+        // 4. SEARCH SYSTEM (Fuzzy)
+        window.openSearch = () => showPage('page-search');
+        
+        window.runSearch = async () => {
+            const keyword = document.getElementById('input-search').value.toLowerCase();
+            if (!keyword) return;
+
+            document.getElementById('search-current-query').innerText = `ผลการค้นหาสำหรับ: ${keyword}`;
+            const resultsDiv = document.getElementById('search-results');
+            resultsDiv.innerHTML = '<p class="p-4">กำลังค้นหา...</p>';
+
+            // ค้นหาวิดีโอ (Simple Fuzzy: กรองจากข้อมูลทั้งหมด)
+            const q = query(collection(db, "videos"), limit(50));
+            const snap = await getDocs(q);
+            resultsDiv.innerHTML = '';
+            
+            snap.forEach(docSnap => {
+                const d = docSnap.data();
+                if (d.title.toLowerCase().includes(keyword) || d.description.toLowerCase().includes(keyword)) {
+                    resultsDiv.innerHTML += `
+                        <div class="relative bg-gray-900 aspect-[9/16] overflow-hidden rounded">
+                            <video src="${d.videoUrl}" class="w-full h-full object-cover opacity-60"></video>
+                            <div class="absolute bottom-2 left-2 text-[10px] line-clamp-1">${d.title}</div>
+                        </div>
+                    `;
+                }
+            });
+        };
+
+        // 5. UPLOAD PROCESS
+        let selectedVideoFile = null;
+        window.handleFileSelect = (e) => {
+            selectedVideoFile = e.target.files[0];
+            if (selectedVideoFile) {
+                const url = URL.createObjectURL(selectedVideoFile);
+                document.getElementById('upload-preview').src = url;
+                document.getElementById('upload-step-1').classList.add('hidden');
+                document.getElementById('upload-step-2').classList.remove('hidden');
+            }
+        };
+
+        window.uploadVideo = async () => {
+            if (!selectedVideoFile) return;
+            const title = document.getElementById('video-title').value;
+            const desc = document.getElementById('video-desc').value;
+            const privacy = document.getElementById('video-privacy').value;
+
+            const statusUI = document.getElementById('upload-status');
+            const statusBar = document.getElementById('upload-status-bar');
+            statusUI.classList.remove('hidden');
+
+            const fileRef = ref(storage, `content/${Date.now()}_${user.uid}`);
+            const uploadTask = uploadBytesResumable(fileRef, selectedVideoFile);
+
+            uploadTask.on('state_changed', 
+                (snap) => {
+                    const percent = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                    statusBar.style.width = percent + '%';
+                    document.getElementById('upload-status-text').innerText = `กำลังอัปโหลด... ${percent}%`;
+                },
+                (err) => alert("Upload failed"),
+                async () => {
+                    const url = await getDownloadURL(uploadTask.snapshot.ref);
+                    await addDoc(collection(db, "videos"), {
+                        title, description: desc, videoUrl: url,
+                        userId: user.uid, userName: user.displayName, userPhoto: user.photoURL,
+                        privacy, likes: [], createdAt: serverTimestamp()
+                    });
+                    statusUI.classList.add('hidden');
+                    alert("โพสต์วิดีโอเรียบร้อย!");
+                    showPage('page-home');
+                    loadFeed();
+                }
+            );
+        };
+
+        // 6. FOLLOW/LIKE SYSTEM (REALTIME)
+        window.followUser = async (targetUserId) => {
+            if (targetUserId === user.uid) return alert("ไม่สามารถติดตามตัวเองได้");
+            const myRef = doc(db, "users", user.uid);
+            const targetRef = doc(db, "users", targetUserId);
+
+            await updateDoc(myRef, { following: arrayUnion(targetUserId) });
+            await updateDoc(targetRef, { followers: arrayUnion(user.uid) });
+            alert("ติดตามเรียบร้อย");
+        };
+
+    </script>
+</body>
+</html>
